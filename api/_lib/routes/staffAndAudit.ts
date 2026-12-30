@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { query, withTransaction } from '../db';
-import { getActor, getClientIp, hashPassword, requireAuth, requireRoles } from '../auth';
-import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../errors';
-import { addAuditLog, isUuid } from '../helpers';
+import { query, withTransaction } from '../db.js';
+import { getActor, getClientIp, hashPassword, requireAuth, requireRoles } from '../auth.js';
+import { AppError, ConflictError, ForbiddenError, NotFoundError } from '../errors.js';
+import { addAuditLog, isUuid } from '../helpers.js';
 
 const VALID_ROLES = ['Super Admin', 'Admin', 'Staff', 'Accounts Staff', 'Auditor'] as const;
 

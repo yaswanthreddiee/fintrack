@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { query, withTransaction } from '../db';
-import { getActor, getClientIp, requireAuth, requireRoles } from '../auth';
-import { ConflictError, NotFoundError } from '../errors';
-import { addAuditLog, isUuid } from '../helpers';
+import { query, withTransaction } from '../db.js';
+import { getActor, getClientIp, requireAuth, requireRoles } from '../auth.js';
+import { ConflictError, NotFoundError } from '../errors.js';
+import { addAuditLog, isUuid } from '../helpers.js';
 
 const createCustomerSchema = z.object({
   fullName: z.string().trim().min(2).max(150),

@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { ensureInitialized, query, withTransaction } from '../db';
+import { ensureInitialized, query, withTransaction } from '../db.js';
 import {
   REFRESH_TOKEN_DAYS,
   generateRefreshToken,
@@ -11,9 +11,9 @@ import {
   requireAuth,
   signAccessToken,
   verifyPassword,
-} from '../auth';
-import { ForbiddenError, UnauthorizedError } from '../errors';
-import { addAuditLog, checkRateLimit } from '../helpers';
+} from '../auth.js';
+import { ForbiddenError, UnauthorizedError } from '../errors.js';
+import { addAuditLog, checkRateLimit } from '../helpers.js';
 
 const loginSchema = z.object({
   identifier: z.string().trim().min(1).max(180),

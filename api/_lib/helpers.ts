@@ -1,7 +1,7 @@
 import crypto from 'node:crypto';
 import type { PoolClient } from '@neondatabase/serverless';
-import { query } from './db';
-import type { AuthActor } from './auth';
+import { query } from './db.js';
+import type { AuthActor } from './auth.js';
 
 export function calculateCharge(amount: number, percentage: number): number {
   return Math.round(((amount * percentage) / 100) * 100) / 100;

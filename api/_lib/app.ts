@@ -1,18 +1,18 @@
 import { Hono } from 'hono';
 import { cors } from 'hono/cors';
-import { ensureInitialized, query } from './db';
-import { handleError } from './errors';
-import { authRoutes } from './routes/auth';
-import { dashboardRoutes } from './routes/dashboard';
-import { customerRoutes } from './routes/customers';
-import { cardRoutes } from './routes/cards';
-import { bankAccountRoutes } from './routes/bankAccounts';
-import { transactionRoutes } from './routes/transactions';
-import { kycRoutes } from './routes/kyc';
-import { duesRoutes } from './routes/dues';
-import { documentRoutes } from './routes/documents';
-import { reportRoutes } from './routes/reports';
-import { auditLogRoutes, staffRoutes } from './routes/staffAndAudit';
+import { ensureInitialized, query } from './db.js';
+import { handleError } from './errors.js';
+import { authRoutes } from './routes/auth.js';
+import { dashboardRoutes } from './routes/dashboard.js';
+import { customerRoutes } from './routes/customers.js';
+import { cardRoutes } from './routes/cards.js';
+import { bankAccountRoutes } from './routes/bankAccounts.js';
+import { transactionRoutes } from './routes/transactions.js';
+import { kycRoutes } from './routes/kyc.js';
+import { duesRoutes } from './routes/dues.js';
+import { documentRoutes } from './routes/documents.js';
+import { reportRoutes } from './routes/reports.js';
+import { auditLogRoutes, staffRoutes } from './routes/staffAndAudit.js';
 
 export const app = new Hono().basePath('/api');
 

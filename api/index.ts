@@ -1,4 +1,4 @@
-import { app } from './_lib/app';
+import { app } from './_lib/app.js';
 
 const handler = (req: Request) => app.fetch(req);
 

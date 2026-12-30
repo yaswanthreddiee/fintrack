@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import { Hono } from 'hono';
 import { z } from 'zod';
-import { query, withTransaction } from '../db';
-import { getActor, getClientIp, requireAuth, requireRoles } from '../auth';
-import { ConflictError, NotFoundError } from '../errors';
-import { addAuditLog, extractLastFour, isUuid, maskCardLastFour } from '../helpers';
+import { query, withTransaction } from '../db.js';
+import { getActor, getClientIp, requireAuth, requireRoles } from '../auth.js';
+import { ConflictError, NotFoundError } from '../errors.js';
+import { addAuditLog, extractLastFour, isUuid, maskCardLastFour } from '../helpers.js';
 
 const createCardSchema = z.object({
   customerId: z.string().min(1),

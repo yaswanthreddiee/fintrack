@@ -1,10 +1,10 @@
 import crypto from 'node:crypto';
 import path from 'node:path';
 import { Hono } from 'hono';
-import { query, withTransaction } from '../db';
-import { getActor, getClientIp, requireAuth, requireRoles } from '../auth';
-import { AppError, NotFoundError } from '../errors';
-import { addAuditLog, isUuid } from '../helpers';
+import { query, withTransaction } from '../db.js';
+import { getActor, getClientIp, requireAuth, requireRoles } from '../auth.js';
+import { AppError, NotFoundError } from '../errors.js';
+import { addAuditLog, isUuid } from '../helpers.js';
 
 const MAX_FILE_BYTES = 10 * 1024 * 1024; // 10 MB
 

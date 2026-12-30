@@ -1,6 +1,6 @@
 import { Hono } from 'hono';
-import { query } from '../db';
-import { requireAuth } from '../auth';
+import { query } from '../db.js';
+import { requireAuth } from '../auth.js';
 
 export const dashboardRoutes = new Hono();
 dashboardRoutes.use('*', requireAuth);

@@ -1,7 +1,7 @@
 import { Hono } from 'hono';
-import { query } from '../db';
-import { requireAuth, requireRoles } from '../auth';
-import { buildTextReportPdf } from '../helpers';
+import { query } from '../db.js';
+import { requireAuth, requireRoles } from '../auth.js';
+import { buildTextReportPdf } from '../helpers.js';
 
 function formatDate(d: unknown): string {
   if (!d) return '';
