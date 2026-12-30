@@ -4,8 +4,8 @@
 const env = (import.meta as { env?: Record<string, string | undefined> }).env ?? {};
 
 export const API_CONFIG = {
-  baseUrl: env.VITE_API_BASE_URL || 'https://localhost:7001/api',
-  useMockApi: env.VITE_USE_MOCK_API !== 'false',
+  baseUrl: env.VITE_API_BASE_URL || '/api',
+  useMockApi: env.MODE === 'production' ? false : env.VITE_USE_MOCK_API !== 'false',
   timeoutMs: 15000,
 };
 
