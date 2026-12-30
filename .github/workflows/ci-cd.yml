@@ -1,0 +1,76 @@
+name: FinTrack CI/CD Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+jobs:
+  frontend-ci:
+    name: Frontend Typecheck, Test & Build
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Install dependencies
+        run: npm ci
+
+      - name: TypeScript typecheck
+        run: npm run typecheck
+
+      - name: Run automated frontend tests
+        run: npm run test:frontend
+
+      - name: Production build
+        env:
+          VITE_USE_MOCK_API: 'false'
+          VITE_API_BASE_URL: ${{ vars.VITE_API_BASE_URL || 'https://api.example.com/api' }}
+        run: npm run build
+
+      - name: Upload frontend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fintrack-frontend-dist
+          path: dist/
+
+  backend-ci:
+    name: Backend Build & xUnit Tests
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Setup .NET 8 SDK
+        uses: actions/setup-dotnet@v4
+        with:
+          dotnet-version: '8.0.x'
+
+      - name: Restore backend packages
+        working-directory: backend
+        run: dotnet restore
+
+      - name: Build backend (Release)
+        working-directory: backend
+        run: dotnet build --configuration Release --no-restore
+
+      - name: Run xUnit tests
+        working-directory: backend
+        run: dotnet test --configuration Release --no-build --verbosity normal
+
+      - name: Publish API artifact
+        working-directory: backend
+        run: dotnet publish src/FinTrack.Api/FinTrack.Api.csproj -c Release -o ../publish-api --no-build
+
+      - name: Upload backend artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: fintrack-backend-publish
+          path: publish-api/

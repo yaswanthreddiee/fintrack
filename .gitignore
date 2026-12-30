@@ -1,0 +1,29 @@
+# Dependencies
+node_modules/
+.test-dist/
+
+# Build outputs
+dist/
+backend/**/bin/
+backend/**/obj/
+
+# Environment & secrets (NEVER commit real secrets)
+.env
+.env.*
+!.env.example
+!.env.production.example
+*.user
+*.pfx
+*.key
+*.pem
+
+# Private uploads & backups
+private_uploads/
+*.dump
+*.bak
+*.sql.gz
+
+# Logs & OS
+*.log
+.DS_Store
+Thumbs.db

@@ -1,0 +1,81 @@
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  html {
+    font-family: 'Inter', system-ui, -apple-system, BlinkMacSystemFont, 'Segoe UI', Roboto, sans-serif;
+    color: #0f172a;
+    background-color: #f8fafc;
+  }
+
+  * {
+    @apply border-slate-200;
+  }
+
+  /* Custom subtle scrollbars */
+  ::-webkit-scrollbar {
+    width: 6px;
+    height: 6px;
+  }
+  ::-webkit-scrollbar-track {
+    background: transparent;
+  }
+  ::-webkit-scrollbar-thumb {
+    background: #cbd5e1;
+    border-radius: 9999px;
+  }
+  ::-webkit-scrollbar-thumb:hover {
+    background: #94a3b8;
+  }
+}
+
+@layer components {
+  .ft-card {
+    @apply bg-white border border-slate-200/80 rounded-lg shadow-card;
+  }
+
+  .ft-btn {
+    @apply inline-flex items-center justify-center gap-2 rounded-md text-sm font-medium transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-brand-500 focus-visible:ring-offset-1 disabled:pointer-events-none disabled:opacity-50;
+  }
+
+  .ft-btn-primary {
+    @apply ft-btn bg-brand-600 text-white hover:bg-brand-700 px-3.5 py-2 shadow-sm;
+  }
+
+  .ft-btn-secondary {
+    @apply ft-btn bg-white text-slate-700 border border-slate-300 hover:bg-slate-50 hover:text-slate-900 px-3.5 py-2;
+  }
+
+  .ft-btn-ghost {
+    @apply ft-btn text-slate-600 hover:bg-slate-100 hover:text-slate-900 px-2.5 py-1.5;
+  }
+
+  .ft-btn-danger {
+    @apply ft-btn bg-red-600 text-white hover:bg-red-700 px-3.5 py-2 shadow-sm;
+  }
+
+  .ft-input {
+    @apply block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 placeholder:text-slate-400 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50 disabled:text-slate-500;
+  }
+
+  .ft-select {
+    @apply block w-full rounded-md border border-slate-300 bg-white px-3 py-2 text-sm text-slate-900 focus:border-brand-500 focus:outline-none focus:ring-2 focus:ring-brand-500/20 disabled:bg-slate-50 disabled:text-slate-500;
+  }
+
+  .ft-label {
+    @apply block text-xs font-medium text-slate-700 mb-1.5;
+  }
+
+  .ft-th {
+    @apply px-4 py-3 text-left text-[11px] font-semibold uppercase tracking-wider text-slate-500 bg-slate-50/80 border-b border-slate-200 whitespace-nowrap;
+  }
+
+  .ft-td {
+    @apply px-4 py-3 text-sm text-slate-700 border-b border-slate-100 whitespace-nowrap;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
