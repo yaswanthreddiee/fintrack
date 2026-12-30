@@ -1,18 +1,18 @@
 # Neon PostgreSQL Setup — FinTrack
 
-1. Go to [https://neon.com/](https://neon.com/) and sign up / sign in.
-2. Create a new project:
-   - **Project name:** `FinTrack`
+1. Sign in at [https://neon.com/](https://neon.com/).
+2. Create a project:
+   - **Project name:** `FinTrack-Production`
    - **Database name:** `fintrack`
-   - **Region:** Closest to your AWS ECS region (e.g., `AWS ap-southeast-1` / Mumbai when available).
-   - **PostgreSQL version:** `16` (compatible with EF Core 8 / Npgsql 8).
-3. Copy **both** connection strings from the Neon dashboard (keep private — never commit to GitHub):
-   - **Pooled connection string** (contains `-pooler`): use for `ConnectionStrings__DefaultConnection` in AWS ECS.
-   - **Direct connection string**: use for schema migrations (`psql` or `dotnet ef database update`).
-4. Ensure `SSL Mode=Require` is present on both strings (Npgsql format):
-   `Host=<endpoint>;Port=5432;Database=fintrack;Username=<role>;Password=<password>;SSL Mode=Require;Trust Server Certificate=true`
-5. Apply the clean production schema (zero demo customer records):
+   - **PostgreSQL version:** `16` (compatible with EF Core 8 / `Npgsql.EntityFrameworkCore.PostgreSQL` 8.0.11)
+   - **Region:** Choose the region closest to your Render service (e.g., `US East` or `Singapore`).
+3. Obtain both connection strings from the Neon Console (keep private):
+   - **Pooled connection string** (hostname includes `-pooler`): Use for `ConnectionStrings__DefaultConnection` in Render.
+   - **Direct connection string**: Use for schema initialization and `pg_dump` backups.
+4. Ensure Npgsql SSL parameters are included:
+   `Host=<endpoint>;Port=5432;Database=fintrack;Username=<user>;Password=<password>;SSL Mode=Require`
+5. Apply the production schema (zero demo customer records):
    ```powershell
-   psql "<DIRECT_CONNECTION_STRING>" -f backend/sql/001_initial_schema.sql
+   psql "<NEON_DIRECT_CONNECTION_STRING>" -f backend/sql/001_initial_schema.sql
    ```
-6. Verify tables created: `\dt` should list all 15 FinTrack tables (`roles`, `permissions`, `staff`, `customers`, `cards`, `card_charge_history`, `transactions`, `customer_dues`, `payments`, `customer_kyc`, `bank_accounts`, `documents`, `audit_logs`, `role_permissions`, `refresh_tokens`).
+6. Verify all 15 tables exist (`\dt` in `psql`).

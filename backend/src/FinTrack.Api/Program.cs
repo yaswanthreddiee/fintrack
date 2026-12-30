@@ -9,6 +9,7 @@ using FinTrack.Infrastructure.Security;
 using FinTrack.Infrastructure.Storage;
 using FluentValidation;
 using Microsoft.AspNetCore.Authentication.JwtBearer;
+using Microsoft.AspNetCore.HttpOverrides;
 using Microsoft.AspNetCore.Identity;
 using Microsoft.AspNetCore.RateLimiting;
 using Microsoft.EntityFrameworkCore;
@@ -25,6 +26,13 @@ Log.Logger = new LoggerConfiguration()
     .CreateLogger();
 
 builder.Host.UseSerilog();
+
+// Bind Render / cloud-assigned PORT dynamically when provided
+var portEnv = Environment.GetEnvironmentVariable("PORT");
+if (!string.IsNullOrWhiteSpace(portEnv) && int.TryParse(portEnv, out var port))
+{
+    builder.WebHost.UseUrls($"http://0.0.0.0:{port}");
+}
 
 // PostgreSQL EF Core DbContext
 var connectionString = builder.Configuration.GetConnectionString("DefaultConnection")
@@ -82,14 +90,26 @@ builder.Services.AddRateLimiter(options =>
     });
 });
 
-// CORS for React Vite frontend
-var allowedOrigins = builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>()
-    ?? ["http://localhost:5173"];
+// CORS for React Vite frontend (supports Cors:AllowedOrigins array and Frontend:BaseUrl)
+var originSet = new HashSet<string>(
+    builder.Configuration.GetSection("Cors:AllowedOrigins").Get<string[]>() ?? [],
+    StringComparer.OrdinalIgnoreCase);
+
+var frontendBaseUrl = builder.Configuration["Frontend:BaseUrl"];
+if (!string.IsNullOrWhiteSpace(frontendBaseUrl))
+{
+    originSet.Add(frontendBaseUrl.TrimEnd('/'));
+}
+
+if (originSet.Count == 0)
+{
+    originSet.Add("http://localhost:5173");
+}
 
 builder.Services.AddCors(options =>
 {
     options.AddPolicy("FrontendCors", policy =>
-        policy.WithOrigins(allowedOrigins)
+        policy.WithOrigins(originSet.ToArray())
               .AllowAnyHeader()
               .AllowAnyMethod()
               .AllowCredentials());
@@ -127,6 +147,11 @@ builder.Services.AddSwaggerGen(c =>
 
 var app = builder.Build();
 
+app.UseForwardedHeaders(new ForwardedHeadersOptions
+{
+    ForwardedHeaders = ForwardedHeaders.XForwardedFor | ForwardedHeaders.XForwardedProto
+});
+
 app.UseMiddleware<SecurityHeadersMiddleware>();
 app.UseMiddleware<ExceptionHandlingMiddleware>();
 app.UseSerilogRequestLogging();
@@ -135,9 +160,9 @@ if (app.Environment.IsDevelopment())
 {
     app.UseSwagger();
     app.UseSwaggerUI();
+    app.UseHttpsRedirection();
 }
 
-app.UseHttpsRedirection();
 app.UseCors("FrontendCors");
 app.UseRateLimiter();
 app.UseAuthentication();
@@ -145,15 +170,27 @@ app.UseAuthorization();
 
 app.MapGet("/health", async (FinTrackDbContext db, CancellationToken ct) =>
 {
-    var dbConnected = await db.Database.CanConnectAsync(ct);
-    var status = dbConnected ? "healthy" : "degraded";
-    return Results.Ok(new
+    bool dbConnected;
+    try
     {
-        status,
+        dbConnected = await db.Database.CanConnectAsync(ct);
+    }
+    catch
+    {
+        dbConnected = false;
+    }
+
+    var payload = new
+    {
+        status = dbConnected ? "healthy" : "unhealthy",
         database = dbConnected ? "connected" : "unreachable",
         service = "FinTrack.Api",
         utc = DateTime.UtcNow
-    });
+    };
+
+    return dbConnected
+        ? Results.Ok(payload)
+        : Results.Json(payload, statusCode: StatusCodes.Status503ServiceUnavailable);
 });
 app.MapControllers();
 

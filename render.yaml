@@ -1,0 +1,36 @@
+# Render Blueprint for FinTrack ASP.NET Core 8 Web API
+# Deploy from GitHub -> Blueprint or New Web Service (Docker)
+services:
+  - type: web
+    name: fintrack-api
+    runtime: docker
+    repo: https://github.com/yaswanthreddiee/fintrack
+    branch: main
+    rootDir: backend
+    dockerfilePath: ./Dockerfile
+    plan: free
+    healthCheckPath: /health
+    autoDeploy: true
+    envVars:
+      - key: ASPNETCORE_ENVIRONMENT
+        value: Production
+      - key: ConnectionStrings__DefaultConnection
+        sync: false
+      - key: Jwt__SecretKey
+        generateValue: true
+      - key: Jwt__Issuer
+        value: FinTrack.Api
+      - key: Jwt__Audience
+        value: FinTrack.Web
+      - key: Frontend__BaseUrl
+        sync: false
+      - key: Database__AutoMigrate
+        value: "false"
+      - key: Database__SeedDevelopmentData
+        value: "false"
+      - key: BootstrapAdmin__Email
+        sync: false
+      - key: BootstrapAdmin__Username
+        sync: false
+      - key: BootstrapAdmin__Password
+        sync: false

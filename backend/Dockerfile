@@ -1,4 +1,4 @@
-# Production multi-stage Dockerfile for FinTrack ASP.NET Core 8 Web API
+# Production multi-stage Dockerfile for FinTrack ASP.NET Core 8 Web API (Render-ready)
 FROM mcr.microsoft.com/dotnet/sdk:8.0 AS build
 WORKDIR /src
 
@@ -24,12 +24,12 @@ RUN adduser --disabled-password --gecos "" fintrack \
 USER fintrack
 COPY --from=build /app/publish .
 
-ENV ASPNETCORE_URLS=http://+:8080
 ENV ASPNETCORE_ENVIRONMENT=Production
 ENV DocumentStorage__LocalRootPath=/var/fintrack/private_uploads
+ENV PORT=8080
 
 EXPOSE 8080
-HEALTHCHECK --interval=30s --timeout=5s --start-period=15s --retries=3 \
-  CMD curl -fsS http://localhost:8080/health || exit 1
 
-ENTRYPOINT ["dotnet", "FinTrack.Api.dll"]
+# Render injects $PORT at runtime; Program.cs binds http://0.0.0.0:$PORT dynamically.
+# Use Render's built-in HTTP healthCheckPath (/health) instead of curl (not installed in aspnet:8.0).
+CMD ["sh", "-c", "ASPNETCORE_URLS=http://0.0.0.0:${PORT:-8080} exec dotnet FinTrack.Api.dll"]
