@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useNavigate } from 'react-router-dom';
+import { useLocation, useNavigate, useSearchParams } from 'react-router-dom';
 import { useForm } from 'react-hook-form';
 import { zodResolver } from '@hookform/resolvers/zod';
 import { z } from 'zod';
@@ -10,6 +10,7 @@ import type { Customer } from '../types';
 import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormControls';
 import { useToast } from '../hooks/useToast';
+import { extractMobilePrefill } from '../utils/customerLookup';
 
 const schema = z.object({
   fullName: z.string().min(2, 'Full name is required (min 2 characters).'),
@@ -37,8 +38,14 @@ type FormValues = z.infer<typeof schema>;
 
 export function AddCustomerPage() {
   const navigate = useNavigate();
+  const location = useLocation();
+  const [searchParams] = useSearchParams();
   const qc = useQueryClient();
   const { showToast } = useToast();
+
+  const stateMobile = (location.state as { prefillMobile?: string } | null)?.prefillMobile ?? '';
+  const queryMobile = searchParams.get('mobile') ?? '';
+  const prefillMobile = extractMobilePrefill(stateMobile || queryMobile);
 
   const [duplicateCustomer, setDuplicateCustomer] = useState<Customer | null>(null);
   const [submitError, setSubmitError] = useState('');
@@ -56,6 +63,7 @@ export function AddCustomerPage() {
   } = useForm<FormValues>({
     resolver: zodResolver(schema),
     defaultValues: {
+      mobileNumber: prefillMobile,
       aadhaarStatus: 'Pending',
       panStatus: 'Pending',
       state: 'Karnataka',
@@ -87,7 +95,7 @@ export function AddCustomerPage() {
       await qc.invalidateQueries({ queryKey: ['customers'] });
       await qc.invalidateQueries({ queryKey: ['dashboard-metrics'] });
       showToast(`Customer ${created.fullName} registered (${created.customerId})`);
-      navigate(`/customers/${created.id}`);
+      navigate(`/customers/${created.id}`, { replace: true });
     } catch (err) {
       setSubmitError(err instanceof Error ? err.message : 'Unable to register customer.');
     }

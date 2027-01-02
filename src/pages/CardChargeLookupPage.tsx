@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { useNavigate, useSearchParams } from 'react-router-dom';
 import {
@@ -11,6 +11,7 @@ import {
   Info,
   History,
   ReceiptText,
+  AlertTriangle,
 } from 'lucide-react';
 import { fintrackService } from '../services/fintrackService';
 import type { Customer, CustomerCard } from '../types';
@@ -18,8 +19,9 @@ import { PageHeader } from '../components/PageHeader';
 import { SearchBar } from '../components/FormControls';
 import { StatusBadge } from '../components/StatusBadge';
 import { ChargePercentageDisplay } from '../components/ChargePercentageDisplay';
-import { EmptyState } from '../components/EmptyState';
+import { EmptyState, LoadingState } from '../components/EmptyState';
 import { formatDate, formatPercentClean } from '../utils/formatters';
+import { deriveLookupState } from '../utils/customerLookup';
 
 export function CardChargeLookupPage() {
   const navigate = useNavigate();
@@ -29,62 +31,111 @@ export function CardChargeLookupPage() {
   const [query, setQuery] = useState(initialQuery);
   const [selectedCustomer, setSelectedCustomer] = useState<Customer | null>(null);
   const [selectedCardId, setSelectedCardId] = useState<string | null>(null);
+  const searchSeqRef = useRef(0);
+
+  const trimmedQuery = query.trim();
 
   const customersQ = useQuery({
-    queryKey: ['all-customers'],
-    queryFn: () => fintrackService.getAllCustomersList(),
+    queryKey: ['card-lookup-customers', trimmedQuery],
+    queryFn: () =>
+      fintrackService.getCustomers({
+        search: trimmedQuery,
+        page: 1,
+        pageSize: 6,
+      }),
+    enabled: trimmedQuery.length > 0,
+    staleTime: 0,
+    gcTime: 0,
   });
+
+  const matches = useMemo(
+    () => (trimmedQuery.length > 0 && !customersQ.isFetching ? customersQ.data?.items ?? [] : []),
+    [trimmedQuery, customersQ.isFetching, customersQ.data]
+  );
+
+  // Only keep selectedCustomer if it belongs to the active search matches
+  const activeCustomer = useMemo(() => {
+    if (!trimmedQuery || customersQ.isFetching || !selectedCustomer) return null;
+    return matches.find((m) => m.id === selectedCustomer.id) ?? null;
+  }, [trimmedQuery, customersQ.isFetching, selectedCustomer, matches]);
+
+  // Auto-select exact match when navigated via ?q= (e.g. from Customers table)
+  useEffect(() => {
+    const paramQ = (searchParams.get('q') || '').trim();
+    if (!paramQ || paramQ !== trimmedQuery || customersQ.isFetching || selectedCustomer) return;
+    const exact = matches.find(
+      (c) =>
+        c.customerId.toLowerCase() === paramQ.toLowerCase() ||
+        c.mobileNumber === paramQ
+    );
+    if (exact) {
+      setSelectedCustomer(exact);
+      setSelectedCardId(null);
+    }
+  }, [searchParams, trimmedQuery, customersQ.isFetching, matches, selectedCustomer]);
 
   const cardsQ = useQuery({
-    queryKey: ['customer-cards-lookup', selectedCustomer?.id],
-    queryFn: () => fintrackService.getCards({ customerId: selectedCustomer!.id }),
-    enabled: Boolean(selectedCustomer?.id),
+    queryKey: ['customer-cards-lookup', trimmedQuery, activeCustomer?.id],
+    queryFn: () => fintrackService.getCards({ customerId: activeCustomer!.id }),
+    enabled: Boolean(activeCustomer?.id),
+    staleTime: 0,
+    gcTime: 0,
   });
 
-  // Sync URL query param
+  const customerCards = useMemo(
+    () => (activeCustomer && !cardsQ.isFetching ? cardsQ.data ?? [] : []),
+    [activeCustomer, cardsQ.isFetching, cardsQ.data]
+  );
+
+  // Reset card selection whenever customer changes, and default to first active card once loaded
   useEffect(() => {
-    const paramQ = searchParams.get('q') || '';
-    if (paramQ) {
-      setQuery(paramQ);
-      const list = customersQ.data ?? [];
-      const exact = list.find(
-        (c) =>
-          c.customerId.toLowerCase() === paramQ.toLowerCase() ||
-          c.mobileNumber === paramQ.trim()
-      );
-      if (exact) {
-        setSelectedCustomer(exact);
-      }
+    if (!activeCustomer || cardsQ.isFetching) {
+      setSelectedCardId(null);
+      return;
     }
-  }, [searchParams, customersQ.data]);
-
-  const matches = useMemo(() => {
-    const list = customersQ.data ?? [];
-    const q = query.trim().toLowerCase();
-    if (!q) return list.slice(0, 6);
-    return list.filter(
-      (c) =>
-        c.customerId.toLowerCase().includes(q) ||
-        c.fullName.toLowerCase().includes(q) ||
-        c.mobileNumber.includes(q)
-    );
-  }, [customersQ.data, query]);
-
-  const customerCards = cardsQ.data ?? [];
-
-  useEffect(() => {
-    if (customerCards.length > 0 && !customerCards.some((c) => c.id === selectedCardId)) {
+    if (customerCards.length === 0) {
+      setSelectedCardId(null);
+      return;
+    }
+    if (!customerCards.some((c) => c.id === selectedCardId)) {
       const firstActive = customerCards.find((c) => c.status === 'Active') ?? customerCards[0];
       setSelectedCardId(firstActive.id);
     }
-  }, [customerCards, selectedCardId]);
+  }, [activeCustomer, cardsQ.isFetching, customerCards, selectedCardId]);
 
-  const selectedCard: CustomerCard | undefined = customerCards.find((c) => c.id === selectedCardId);
+  const selectedCard: CustomerCard | undefined = useMemo(
+    () =>
+      activeCustomer && !cardsQ.isFetching
+        ? customerCards.find((c) => c.id === selectedCardId)
+        : undefined,
+    [activeCustomer, cardsQ.isFetching, customerCards, selectedCardId]
+  );
+
+  const lookupState = deriveLookupState({
+    query,
+    isSearchingCustomers: trimmedQuery.length > 0 && customersQ.isFetching,
+    matches,
+    selectedCustomer: activeCustomer,
+    isLoadingCards: cardsQ.isFetching,
+    customerCards,
+    selectedCardId: selectedCard?.id ?? null,
+  });
+
+  const handleSearchChange = (nextValue: string) => {
+    searchSeqRef.current += 1;
+    setQuery(nextValue);
+    // Immediately clear all previously selected customer & card data on every input change
+    setSelectedCustomer(null);
+    setSelectedCardId(null);
+    if (searchParams.has('q')) {
+      setSearchParams({}, { replace: true });
+    }
+  };
 
   const handleSelectCustomer = (c: Customer) => {
     setSelectedCustomer(c);
     setSelectedCardId(null);
-    setSearchParams({ q: c.customerId });
+    setSearchParams({ q: c.customerId }, { replace: true });
     fintrackService.logLookupEvent(c);
   };
 
@@ -113,56 +164,85 @@ export function CardChargeLookupPage() {
         </label>
         <SearchBar
           value={query}
-          onChange={(v) => setQuery(v)}
+          onChange={handleSearchChange}
           placeholder="Type FT-1001, 9876543210, or Ravi Kumar..."
           autoFocus
         />
 
-        <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
-          {matches.slice(0, 6).map((c) => {
-            const isSelected = selectedCustomer?.id === c.id;
-            return (
-              <button
-                key={c.id}
-                type="button"
-                onClick={() => handleSelectCustomer(c)}
-                className={`flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-all ${
-                  isSelected
-                    ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500/15'
-                    : 'border-slate-200 bg-slate-50/50 hover:border-brand-300 hover:bg-white'
-                }`}
-              >
-                <div className="min-w-0">
-                  <div className="flex items-center gap-2">
-                    <span className="text-sm font-semibold text-slate-900 truncate">
-                      {c.fullName}
-                    </span>
-                  </div>
-                  <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                    <span className="font-mono text-brand-700 font-medium">{c.customerId}</span>
-                    {' • '}
-                    {c.mobileNumber}
-                  </div>
-                </div>
-                {isSelected && <CheckCircle2 className="h-4 w-4 text-brand-600 shrink-0" />}
-              </button>
-            );
-          })}
-          {matches.length === 0 && (
-            <div className="col-span-full py-4 text-center text-xs text-slate-500">
-              No customers match "{query}".
+        {lookupState === 'SEARCHING' && (
+          <div className="mt-3">
+            <LoadingState label={`Searching for "${trimmedQuery}"...`} />
+          </div>
+        )}
+
+        {customersQ.isError && trimmedQuery.length > 0 && !customersQ.isFetching && (
+          <div className="mt-3 flex items-center gap-2 rounded-md border border-red-200 bg-red-50 px-3 py-2.5 text-xs text-red-700">
+            <AlertTriangle className="h-4 w-4 shrink-0" />
+            <span>Unable to search customers right now. Please try again.</span>
+          </div>
+        )}
+
+        {!customersQ.isError &&
+          (lookupState === 'CUSTOMER_FOUND' ||
+            lookupState === 'CUSTOMER_FOUND_NO_CARDS' ||
+            lookupState === 'CARD_SELECTED') && (
+            <div className="mt-3 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-2">
+              {matches.slice(0, 6).map((c) => {
+                const isSelected = activeCustomer?.id === c.id;
+                return (
+                  <button
+                    key={c.id}
+                    type="button"
+                    onClick={() => handleSelectCustomer(c)}
+                    className={`flex items-center justify-between gap-3 rounded-lg border px-3.5 py-2.5 text-left transition-all ${
+                      isSelected
+                        ? 'border-brand-500 bg-brand-50 ring-2 ring-brand-500/15'
+                        : 'border-slate-200 bg-slate-50/50 hover:border-brand-300 hover:bg-white'
+                    }`}
+                  >
+                    <div className="min-w-0">
+                      <div className="flex items-center gap-2">
+                        <span className="text-sm font-semibold text-slate-900 truncate">
+                          {c.fullName}
+                        </span>
+                      </div>
+                      <div className="text-xs text-slate-500 mt-0.5 tabular-nums">
+                        <span className="font-mono text-brand-700 font-medium">{c.customerId}</span>
+                        {' • '}
+                        {c.mobileNumber}
+                      </div>
+                    </div>
+                    {isSelected && <CheckCircle2 className="h-4 w-4 text-brand-600 shrink-0" />}
+                  </button>
+                );
+              })}
             </div>
           )}
-        </div>
       </div>
 
-      {/* Step 2 & 3: Customer cards & Prominent Charge Display */}
-      {!selectedCustomer ? (
+      {/* Step 2 & 3: Explicit Lookup States */}
+      {lookupState === 'IDLE' ? (
+        <div className="ft-card">
+          <EmptyState
+            icon={SearchCheck}
+            title="Search for a customer to view card charge percentages"
+            description="Enter a Customer ID, mobile number, or customer name above to look up their registered cards and applicable charge percentage."
+          />
+        </div>
+      ) : lookupState === 'SEARCHING' ? null : lookupState === 'CUSTOMER_NOT_FOUND' ? (
+        <div className="ft-card">
+          <EmptyState
+            icon={SearchCheck}
+            title="No customer found"
+            description={`No customers match "${trimmedQuery}".`}
+          />
+        </div>
+      ) : !activeCustomer ? (
         <div className="ft-card">
           <EmptyState
             icon={SearchCheck}
             title="Select a customer to view card charge percentages"
-            description="Search using Customer ID, mobile number, or name above. Try selecting Ravi Kumar (FT-1001) to view multiple cards with different rates."
+            description="Choose one of the matching customers above to inspect their registered cards."
           />
         </div>
       ) : (
@@ -177,20 +257,20 @@ export function CardChargeLookupPage() {
                 <div className="min-w-0">
                   <div className="flex items-center gap-2 flex-wrap">
                     <h2 className="text-base font-bold text-slate-900">
-                      {selectedCustomer.fullName}
+                      {activeCustomer.fullName}
                     </h2>
                     <span className="font-mono text-xs font-semibold text-brand-700 bg-brand-50 px-2 py-0.5 rounded border border-brand-200">
-                      {selectedCustomer.customerId}
+                      {activeCustomer.customerId}
                     </span>
                   </div>
                   <p className="text-xs text-slate-500 mt-0.5 tabular-nums">
-                    Mobile: {selectedCustomer.mobileNumber} • {selectedCustomer.city}
+                    Mobile: {activeCustomer.mobileNumber} • {activeCustomer.city}
                   </p>
                 </div>
               </div>
               <button
                 type="button"
-                onClick={() => navigate(`/customers/${selectedCustomer.id}`)}
+                onClick={() => navigate(`/customers/${activeCustomer.id}`)}
                 className="ft-btn-secondary text-xs py-1.5 px-2.5 shrink-0"
               >
                 Full Profile
@@ -200,22 +280,26 @@ export function CardChargeLookupPage() {
 
             <div className="flex items-center justify-between px-1">
               <span className="text-xs font-semibold uppercase tracking-wider text-slate-500">
-                Step 2 — Select Registered Card ({customerCards.length})
+                Step 2 — Select Registered Card ({cardsQ.isFetching ? '...' : customerCards.length})
               </span>
             </div>
 
-            {customerCards.length === 0 ? (
+            {cardsQ.isFetching ? (
+              <div className="ft-card">
+                <LoadingState label="Loading registered cards..." />
+              </div>
+            ) : lookupState === 'CUSTOMER_FOUND_NO_CARDS' ? (
               <div className="ft-card">
                 <EmptyState
                   icon={CreditCard}
-                  title="No cards registered"
+                  title="No registered cards available"
                   description="Add a card in this customer's profile to configure its charge percentage."
                 />
               </div>
             ) : (
               <div className="space-y-2.5">
                 {customerCards.map((card) => {
-                  const active = card.id === selectedCardId;
+                  const active = card.id === selectedCard?.id;
                   return (
                     <button
                       key={card.id}
@@ -270,7 +354,7 @@ export function CardChargeLookupPage() {
 
           {/* Step 3: High-Visibility Result Panel */}
           <div className="lg:col-span-6">
-            {selectedCard ? (
+            {lookupState === 'CARD_SELECTED' && selectedCard ? (
               <div className="ft-card overflow-hidden sticky top-20">
                 <div className="bg-navy-900 text-white px-6 py-5">
                   <div className="flex items-center justify-between gap-2">
@@ -280,7 +364,7 @@ export function CardChargeLookupPage() {
                     <StatusBadge status={selectedCard.status} />
                   </div>
                   <div className="mt-3 text-lg font-semibold text-white">
-                    {selectedCustomer.fullName}
+                    {activeCustomer.fullName}
                   </div>
                   <div className="mt-0.5 font-mono text-sm text-slate-300">
                     {selectedCard.cardType} •••• {selectedCard.lastFourDigits} &nbsp;|&nbsp;{' '}
@@ -360,7 +444,7 @@ export function CardChargeLookupPage() {
                       type="button"
                       onClick={() =>
                         navigate(
-                          `/transactions?new=1&customerId=${selectedCustomer.id}&cardId=${selectedCard.id}`
+                          `/transactions?new=1&customerId=${activeCustomer.id}&cardId=${selectedCard.id}`
                         )
                       }
                       className="ft-btn-secondary flex-1 text-xs"
@@ -371,7 +455,7 @@ export function CardChargeLookupPage() {
                   </div>
                 </div>
               </div>
-            ) : (
+            ) : !cardsQ.isFetching && customerCards.length > 0 ? (
               <div className="ft-card h-full flex items-center justify-center">
                 <EmptyState
                   icon={CreditCard}
@@ -379,7 +463,7 @@ export function CardChargeLookupPage() {
                   description="Choose one of the customer's registered cards to highlight its applicable charge percentage."
                 />
               </div>
-            )}
+            ) : null}
           </div>
         </div>
       )}

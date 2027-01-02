@@ -12,13 +12,16 @@ const storagePolyfill = {
 (globalThis as Record<string, unknown>).sessionStorage = storagePolyfill;
 (globalThis as Record<string, unknown>).localStorage = storagePolyfill;
 
+import { deriveLookupState, extractMobilePrefill } from '../src/utils/customerLookup';
 import {
   calculateCharge,
   maskCardLastFour,
   maskAccountLastFour,
   formatPercentClean,
 } from '../src/utils/formatters';
+import { deriveLookupState, extractMobilePrefill } from '../src/utils/customerLookup';
 import { fintrackService } from '../src/services/fintrackService';
+import { deriveLookupState, extractMobilePrefill } from '../src/utils/customerLookup';
 import { authService } from '../src/services/authService';
 
 test('calculateCharge computes exact 2-decimal charges', () => {
@@ -149,4 +152,119 @@ test('dues partial and full payments compute exact outstanding balance', async (
   });
   assert.equal(afterFull.outstandingBalance, 0);
   assert.equal(afterFull.status, 'Paid');
+});
+
+test('extractMobilePrefill extracts numeric mobile queries and ignores text queries', () => {
+  assert.equal(extractMobilePrefill('9876543210'), '9876543210');
+  assert.equal(extractMobilePrefill(' 98765 43210 '), '9876543210');
+  assert.equal(extractMobilePrefill('9876543210999'), '9876543210');
+  assert.equal(extractMobilePrefill('Ravi Kumar'), '');
+  assert.equal(extractMobilePrefill('FT-1001'), '');
+  assert.equal(extractMobilePrefill('   '), '');
+});
+
+test('deriveLookupState handles all 7 Card Charge Lookup scenarios without stale data', async () => {
+  const allCustomers = await fintrackService.getAllCustomersList();
+  const customerA = allCustomers.find((c) => c.id === 'cus-1')!;
+  const customerB = allCustomers.find((c) => c.id === 'cus-2')!;
+  const cardsA = await fintrackService.getCards({ customerId: customerA.id });
+  const cardsB = await fintrackService.getCards({ customerId: customerB.id });
+
+  // Test 1: Search existing customer A & select card
+  assert.equal(
+    deriveLookupState({
+      query: customerA.mobileNumber,
+      isSearchingCustomers: false,
+      matches: [customerA],
+      selectedCustomer: customerA,
+      isLoadingCards: false,
+      customerCards: cardsA,
+      selectedCardId: cardsA[0].id,
+    }),
+    'CARD_SELECTED'
+  );
+
+  // Test 2: Search nonexistent mobile number -> CUSTOMER_NOT_FOUND even if old selection lingered
+  assert.equal(
+    deriveLookupState({
+      query: '8989898989',
+      isSearchingCustomers: false,
+      matches: [],
+      selectedCustomer: customerA,
+      isLoadingCards: false,
+      customerCards: cardsA,
+      selectedCardId: cardsA[0].id,
+    }),
+    'CUSTOMER_NOT_FOUND'
+  );
+
+  // Test 3: Search existing customer B -> only customer B's details/cards
+  assert.equal(
+    deriveLookupState({
+      query: customerB.mobileNumber,
+      isSearchingCustomers: false,
+      matches: [customerB],
+      selectedCustomer: customerB,
+      isLoadingCards: false,
+      customerCards: cardsB,
+      selectedCardId: cardsB[0].id,
+    }),
+    'CARD_SELECTED'
+  );
+
+  // Test 4: Search customer without registered cards -> CUSTOMER_FOUND_NO_CARDS
+  assert.equal(
+    deriveLookupState({
+      query: customerB.mobileNumber,
+      isSearchingCustomers: false,
+      matches: [customerB],
+      selectedCustomer: customerB,
+      isLoadingCards: false,
+      customerCards: [],
+      selectedCardId: cardsA[0].id,
+    }),
+    'CUSTOMER_FOUND_NO_CARDS'
+  );
+
+  // Test 5: Card selected for A, then search B -> A's card ID is invalid for B's cards
+  assert.equal(
+    deriveLookupState({
+      query: customerB.mobileNumber,
+      isSearchingCustomers: false,
+      matches: [customerB],
+      selectedCustomer: customerB,
+      isLoadingCards: false,
+      customerCards: cardsB,
+      selectedCardId: cardsA[0].id,
+    }),
+    'CUSTOMER_FOUND'
+  );
+
+  // Test 6: Clear search input -> IDLE
+  assert.equal(
+    deriveLookupState({
+      query: '',
+      isSearchingCustomers: false,
+      matches: [customerA],
+      selectedCustomer: customerA,
+      isLoadingCards: false,
+      customerCards: cardsA,
+      selectedCardId: cardsA[0].id,
+    }),
+    'IDLE'
+  );
+
+  // Test 7: Typing quickly (in-flight search) -> SEARCHING (blocks stale customer/card display)
+  assert.equal(
+    deriveLookupState({
+      query: '98765',
+      isSearchingCustomers: true,
+      matches: [customerA],
+      selectedCustomer: customerA,
+      isLoadingCards: false,
+      customerCards: cardsA,
+      selectedCardId: cardsA[0].id,
+    }),
+    'SEARCHING'
+  );
 });

@@ -18,6 +18,7 @@ import { EmptyState, LoadingState } from '../components/EmptyState';
 import { Modal } from '../components/Modal';
 import { useToast } from '../hooks/useToast';
 import { formatDate } from '../utils/formatters';
+import { extractMobilePrefill } from '../utils/customerLookup';
 
 export function CustomersPage() {
   const navigate = useNavigate();
@@ -91,6 +92,17 @@ export function CustomersPage() {
 
   const data = customersQ.data;
 
+  const handleAddCustomer = () => {
+    const prefillMobile = extractMobilePrefill(search);
+    if (prefillMobile) {
+      navigate(`/customers/new?mobile=${encodeURIComponent(prefillMobile)}`, {
+        state: { prefillMobile },
+      });
+    } else {
+      navigate('/customers/new');
+    }
+  };
+
   return (
     <div>
       <PageHeader
@@ -100,7 +112,7 @@ export function CustomersPage() {
         actions={
           <button
             type="button"
-            onClick={() => navigate('/customers/new')}
+            onClick={handleAddCustomer}
             className="ft-btn-primary"
           >
             <UserPlus className="h-4 w-4" />
@@ -160,7 +172,7 @@ export function CustomersPage() {
             title="No customers found"
             description="Try adjusting your search query or filters, or register a new customer."
             action={
-              <button type="button" onClick={() => navigate('/customers/new')} className="ft-btn-primary">
+              <button type="button" onClick={handleAddCustomer} className="ft-btn-primary">
                 <UserPlus className="h-4 w-4" />
                 Add Customer
               </button>
