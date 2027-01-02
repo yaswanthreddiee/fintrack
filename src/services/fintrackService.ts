@@ -27,6 +27,7 @@ import type {
   KycVerificationStatus,
   PaginatedResult,
   RecordDuePaymentInput,
+  PasswordResetRequest,
   StaffMember,
   StaffRole,
   StaffStatus,
@@ -617,6 +618,76 @@ export const fintrackService = {
     if (!s) throw new ApiError('Staff member not found.', 404);
     s.role = role;
     return structuredClone(s);
+  },
+
+  async approveStaff(id: string, payload: { role: Exclude<StaffRole, 'Super Admin'>; department?: string }): Promise<StaffMember> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest<StaffMember>(`/staff/${encodeURIComponent(id)}/approve`, {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
+    await simulateLatency(150);
+    const s = db.staff.find((m) => m.id === id);
+    if (!s) throw new ApiError('Staff member not found.', 404);
+    s.role = payload.role;
+    s.status = 'Active';
+    s.approvalStatus = 'ACTIVE';
+    return structuredClone(s);
+  },
+
+  async rejectStaff(id: string, reason?: string): Promise<StaffMember> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest<StaffMember>(`/staff/${encodeURIComponent(id)}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason?.trim() || undefined }),
+      });
+    }
+    await simulateLatency(150);
+    const s = db.staff.find((m) => m.id === id);
+    if (!s) throw new ApiError('Staff member not found.', 404);
+    s.status = 'Rejected';
+    s.approvalStatus = 'REJECTED';
+    s.rejectionReason = reason;
+    return structuredClone(s);
+  },
+
+  // ---------------- PASSWORD RESETS ----------------
+  async getPasswordResetRequests(): Promise<PasswordResetRequest[]> {
+    if (!API_CONFIG.useMockApi) return apiRequest('/password-resets');
+    await simulateLatency(100);
+    return [];
+  },
+
+  async initiatePasswordReset(staffId: string): Promise<PasswordResetRequest> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest<PasswordResetRequest>('/password-resets/initiate', {
+        method: 'POST',
+        body: JSON.stringify({ staffId }),
+      });
+    }
+    throw new ApiError('Password reset requires live backend API.', 400);
+  },
+
+  async approvePasswordReset(
+    id: string
+  ): Promise<{ request: PasswordResetRequest; emailDelivered: boolean; emailMessage: string }> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest(`/password-resets/${encodeURIComponent(id)}/approve`, {
+        method: 'POST',
+      });
+    }
+    throw new ApiError('Password reset requires live backend API.', 400);
+  },
+
+  async rejectPasswordReset(id: string, reason?: string): Promise<{ request: PasswordResetRequest }> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest(`/password-resets/${encodeURIComponent(id)}/reject`, {
+        method: 'POST',
+        body: JSON.stringify({ reason: reason?.trim() || undefined }),
+      });
+    }
+    throw new ApiError('Password reset requires live backend API.', 400);
   },
 
   // ---------------- AUDIT LOGS ----------------

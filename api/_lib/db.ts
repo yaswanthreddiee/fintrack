@@ -146,20 +146,76 @@ export async function ensureInitialized(): Promise<void> {
         }
       }
 
+      // Safe idempotent schema extensions for Staff Approval & Password Reset workflows
+      await query(`
+        ALTER TABLE staff
+          ADD COLUMN IF NOT EXISTS approval_status varchar(30) NOT NULL DEFAULT 'ACTIVE',
+          ADD COLUMN IF NOT EXISTS approved_by uuid REFERENCES staff("Id") ON DELETE SET NULL,
+          ADD COLUMN IF NOT EXISTS approved_at timestamptz,
+          ADD COLUMN IF NOT EXISTS rejected_by uuid REFERENCES staff("Id") ON DELETE SET NULL,
+          ADD COLUMN IF NOT EXISTS rejected_at timestamptz,
+          ADD COLUMN IF NOT EXISTS rejection_reason text
+      `);
+
+      await query(`
+        UPDATE staff
+        SET approval_status = 'INACTIVE'
+        WHERE "Status" = 'Inactive' AND approval_status = 'ACTIVE'
+      `);
+
+      await query(`
+        CREATE TABLE IF NOT EXISTS password_reset_requests (
+          id uuid PRIMARY KEY,
+          staff_id uuid NOT NULL REFERENCES staff("Id") ON DELETE CASCADE,
+          username varchar(80) NOT NULL,
+          request_status varchar(30) NOT NULL DEFAULT 'PENDING_APPROVAL'
+            CHECK (request_status IN ('PENDING_APPROVAL', 'APPROVED', 'REJECTED', 'COMPLETED', 'EXPIRED')),
+          requested_by_admin_id uuid REFERENCES staff("Id") ON DELETE SET NULL,
+          reviewed_by uuid REFERENCES staff("Id") ON DELETE SET NULL,
+          reviewed_at timestamptz,
+          rejection_reason text,
+          created_at timestamptz NOT NULL DEFAULT now(),
+          updated_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await query(`CREATE INDEX IF NOT EXISTS ix_password_reset_requests_staff ON password_reset_requests(staff_id)`);
+      await query(`CREATE INDEX IF NOT EXISTS ix_password_reset_requests_status ON password_reset_requests(request_status)`);
+
+      await query(`
+        CREATE TABLE IF NOT EXISTS password_reset_tokens (
+          id uuid PRIMARY KEY,
+          request_id uuid NOT NULL REFERENCES password_reset_requests(id) ON DELETE CASCADE,
+          staff_id uuid NOT NULL REFERENCES staff("Id") ON DELETE CASCADE,
+          token_hash varchar(128) NOT NULL UNIQUE,
+          expires_at timestamptz NOT NULL,
+          used_at timestamptz,
+          created_at timestamptz NOT NULL DEFAULT now()
+        )
+      `);
+      await query(`CREATE INDEX IF NOT EXISTS ix_password_reset_tokens_staff ON password_reset_tokens(staff_id)`);
+      await query(`CREATE INDEX IF NOT EXISTS ix_password_reset_tokens_request ON password_reset_tokens(request_id)`);
+
       const bEmail = process.env.BOOTSTRAP_ADMIN_EMAIL?.trim().toLowerCase();
       const bUser = process.env.BOOTSTRAP_ADMIN_USERNAME?.trim().toLowerCase();
       const bPass = process.env.BOOTSTRAP_ADMIN_PASSWORD;
       if (bEmail && bUser && bPass) {
-        const { rows: staffCount } = await query<{ count: string }>('SELECT COUNT(*)::text AS count FROM staff');
-        if (Number(staffCount[0]?.count ?? 0) === 0) {
+        const { rows: existingAdmin } = await query<{ Id: string }>(
+          `SELECT "Id" FROM staff WHERE LOWER("Username") = $1 OR LOWER("Email") = $2 LIMIT 1`,
+          [bUser, bEmail]
+        );
+        if (existingAdmin.length === 0) {
           const { rows: saRole } = await query<{ Id: string }>('SELECT "Id" FROM roles WHERE "Name" = $1', ['Super Admin']);
           if (saRole[0]) {
+            const { rows: staffCount } = await query<{ count: string }>('SELECT COUNT(*)::text AS count FROM staff');
+            const seq = Number(staffCount[0]?.count ?? 0) + 1;
+            const staffCode = `STF-${String(seq).padStart(3, '0')}`;
             const hash = await bcrypt.hash(bPass, 12);
             await query(
-              `INSERT INTO staff ("Id", "StaffCode", "FullName", "Email", "Username", "MobileNumber", "PasswordHash", "RoleId", "Department", "Status")
-               VALUES ($1, 'STF-001', $2, $3, $4, '9000000001', $5, $6, 'Executive', 'Active')`,
+              `INSERT INTO staff ("Id", "StaffCode", "FullName", "Email", "Username", "MobileNumber", "PasswordHash", "RoleId", "Department", "Status", approval_status)
+               VALUES ($1, $2, $3, $4, $5, '9000000001', $6, $7, 'Executive', 'Active', 'ACTIVE')`,
               [
                 crypto.randomUUID(),
+                staffCode,
                 process.env.BOOTSTRAP_ADMIN_FULL_NAME?.trim() || 'Super Administrator',
                 bEmail,
                 bUser,

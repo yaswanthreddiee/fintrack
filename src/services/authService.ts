@@ -15,6 +15,15 @@ interface BackendAuthResponse {
   expiresAt: string;
 }
 
+export interface RegisterPayload {
+  fullName: string;
+  username: string;
+  email: string;
+  mobileNumber: string;
+  password: string;
+  confirmPassword: string;
+}
+
 export const authService = {
   async login(credentials: LoginCredentials): Promise<AuthSession> {
     if (!API_CONFIG.useMockApi) {
@@ -118,5 +127,67 @@ export const authService = {
     return initialStaff
       .filter((s) => s.status === 'Active')
       .map(({ fullName, username, email, role }) => ({ fullName, username, email, role }));
+  },
+
+  async register(payload: RegisterPayload): Promise<{ message: string }> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest<{ message: string }>('/auth/register', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
+    await simulateLatency(250);
+    return { message: 'Your registration has been submitted successfully. Please wait for Admin approval.' };
+  },
+
+  async forgotPassword(identifier: string): Promise<{ message: string }> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest<{ message: string }>('/auth/forgot-password', {
+        method: 'POST',
+        body: JSON.stringify({ identifier: identifier.trim() }),
+      });
+    }
+    await simulateLatency(250);
+    return { message: 'Your password reset request has been submitted. Please wait for Admin approval.' };
+  },
+
+  async validateResetToken(token: string): Promise<{ valid: boolean; username?: string; message?: string }> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest<{ valid: boolean; username?: string; message?: string }>(
+        `/auth/reset-password/validate?token=${encodeURIComponent(token)}`
+      );
+    }
+    await simulateLatency(150);
+    return { valid: false, message: 'Password reset requires live backend API.' };
+  },
+
+  async resetPassword(payload: {
+    token: string;
+    newPassword: string;
+    confirmPassword: string;
+  }): Promise<{ message: string }> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest<{ message: string }>('/auth/reset-password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
+    await simulateLatency(250);
+    throw new ApiError('Password reset requires live backend API.', 400);
+  },
+
+  async changePassword(payload: {
+    currentPassword: string;
+    newPassword: string;
+    confirmPassword: string;
+  }): Promise<{ message: string }> {
+    if (!API_CONFIG.useMockApi) {
+      return apiRequest<{ message: string }>('/auth/change-password', {
+        method: 'POST',
+        body: JSON.stringify(payload),
+      });
+    }
+    await simulateLatency(200);
+    throw new ApiError('Changing password requires live backend API.', 400);
   },
 };

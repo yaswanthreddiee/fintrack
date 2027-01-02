@@ -1,10 +1,9 @@
 import { useState } from 'react';
-import { useNavigate } from 'react-router-dom';
-import { Eye, EyeOff, Lock, ShieldCheck, AlertCircle, UserCheck } from 'lucide-react';
+import { Link, useNavigate } from 'react-router-dom';
+import { Eye, EyeOff, Lock, ShieldCheck, AlertCircle, UserCheck, UserPlus } from 'lucide-react';
 import { useAuth } from '../hooks/useAuth';
 import { authService } from '../services/authService';
 import { API_CONFIG } from '../services/apiClient';
-import { Modal } from '../components/Modal';
 
 export function LoginPage() {
   const { login } = useAuth();
@@ -18,7 +17,6 @@ export function LoginPage() {
   const [rememberMe, setRememberMe] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState('');
-  const [forgotOpen, setForgotOpen] = useState(false);
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -155,18 +153,27 @@ export function LoginPage() {
                   />
                   Remember me
                 </label>
-                <button
-                  type="button"
-                  onClick={() => setForgotOpen(true)}
+                <Link
+                  to="/forgot-password"
                   className="font-medium text-brand-600 hover:text-brand-700"
                 >
                   Forgot password?
-                </button>
+                </Link>
               </div>
 
               <button type="submit" disabled={loading} className="ft-btn-primary w-full py-2.5">
                 {loading ? 'Signing in...' : 'Sign in to FinTrack'}
               </button>
+
+              <div className="pt-2 text-center">
+                <Link
+                  to="/register"
+                  className="inline-flex items-center justify-center gap-1.5 text-xs font-semibold text-brand-600 hover:text-brand-700"
+                >
+                  <UserPlus className="h-3.5 w-3.5" />
+                  Create Staff Account
+                </Link>
+              </div>
             </form>
 
             {/* Demo quick select (only shown in offline mock mode) */}
@@ -203,28 +210,6 @@ export function LoginPage() {
           </div>
         </div>
       </div>
-
-      <Modal
-        open={forgotOpen}
-        onClose={() => setForgotOpen(false)}
-        title="Reset Staff Password"
-        description="Staff credentials are managed internally by system administrators."
-        size="sm"
-      >
-        <p className="text-sm text-slate-600 leading-relaxed">
-          In this internal FinTrack system, password resets must be requested through your{' '}
-          <strong>Super Admin</strong> or IT operations desk.
-        </p>
-        <p className="mt-3 text-xs text-slate-500 bg-slate-50 border border-slate-200 rounded-md p-3">
-          <strong>Phase 1 Demo Note:</strong> You can sign in using any listed demo staff username
-          (e.g., <code>arvind.admin</code>) with any non-empty password.
-        </p>
-        <div className="mt-5 flex justify-end">
-          <button type="button" onClick={() => setForgotOpen(false)} className="ft-btn-primary">
-            Got it
-          </button>
-        </div>
-      </Modal>
     </div>
   );
 }

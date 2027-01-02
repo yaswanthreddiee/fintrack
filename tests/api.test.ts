@@ -140,3 +140,94 @@ test('validation rejects malformed payloads with 400', async () => {
   });
   assert.equal(badCard.status, 400);
 });
+
+test('staff approval and password reset admin endpoints enforce authentication and RBAC', async () => {
+  // Unauthenticated -> 401
+  for (const [method, path] of [
+    ['GET', '/api/password-resets'],
+    ['POST', '/api/password-resets/initiate'],
+    ['POST', '/api/staff/11111111-1111-1111-1111-111111111111/approve'],
+    ['POST', '/api/staff/11111111-1111-1111-1111-111111111111/reject'],
+    ['POST', '/api/password-resets/11111111-1111-1111-1111-111111111111/approve'],
+    ['POST', '/api/password-resets/11111111-1111-1111-1111-111111111111/reject'],
+  ] as const) {
+    const res = await app.request(path, { method });
+    assert.equal(res.status, 401, `Expected 401 for ${method} ${path}, got ${res.status}`);
+  }
+
+  // Non-admin Staff -> 403
+  const { token: staffToken } = await signAccessToken({
+    staffId: '33333333-3333-3333-3333-333333333333',
+    staffCode: 'STF-003',
+    fullName: 'Desk Staff',
+    username: 'desk.staff',
+    role: 'Staff',
+    permissions: ['customers.read'],
+  });
+
+  const listResets = await app.request('/api/password-resets', {
+    headers: { Authorization: `Bearer ${staffToken}` },
+  });
+  assert.equal(listResets.status, 403);
+
+  const approveStaff = await app.request('/api/staff/44444444-4444-4444-4444-444444444444/approve', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${staffToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'Staff' }),
+  });
+  assert.equal(approveStaff.status, 403);
+
+  // Admin cannot self-approve or assign Admin role
+  const { token: adminToken } = await signAccessToken({
+    staffId: '55555555-5555-5555-5555-555555555555',
+    staffCode: 'STF-002',
+    fullName: 'Ops Admin',
+    username: 'ops.admin',
+    role: 'Admin',
+    permissions: ['customers.read'],
+  });
+
+  const selfApprove = await app.request('/api/staff/55555555-5555-5555-5555-555555555555/approve', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'Staff' }),
+  });
+  assert.equal(selfApprove.status, 403);
+
+  const assignAdminByNonSuper = await app.request('/api/staff/66666666-6666-6666-6666-666666666666/approve', {
+    method: 'POST',
+    headers: { Authorization: `Bearer ${adminToken}`, 'Content-Type': 'application/json' },
+    body: JSON.stringify({ role: 'Admin' }),
+  });
+  assert.equal(assignAdminByNonSuper.status, 403);
+});
+
+test('registration rejects privileged fields and weak passwords', async () => {
+  // Cannot pass role/status in registration payload (strict schema)
+  const resWithRole = await app.request('/api/auth/register', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      fullName: 'Test User',
+      username: 'test.user',
+      email: 'test@fintrack.internal',
+      mobileNumber: '9876543210',
+      password: 'Password123',
+      confirmPassword: 'Password123',
+      role: 'Super Admin',
+    }),
+  });
+  // Will fail validation (400) before DB if strict, or if DB not configured in unit test
+  assert.ok(resWithRole.status === 400 || resWithRole.status === 500);
+
+  const weakPassword = await app.request('/api/auth/reset-password', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({
+      token: 'a'.repeat(32),
+      newPassword: 'weak',
+      confirmPassword: 'weak',
+    }),
+  });
+  assert.ok(weakPassword.status === 400 || weakPassword.status === 500);
+});

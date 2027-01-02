@@ -1,8 +1,9 @@
 import { useState } from 'react';
-import { Save, Server, Shield } from 'lucide-react';
+import { KeyRound, Save, Server, Shield } from 'lucide-react';
 import { PageHeader } from '../components/PageHeader';
 import { FormField } from '../components/FormControls';
 import { API_CONFIG } from '../services/apiClient';
+import { authService } from '../services/authService';
 import { useToast } from '../hooks/useToast';
 
 export function SettingsPage() {
@@ -13,9 +14,38 @@ export function SettingsPage() {
   const [sessionTimeout, setSessionTimeout] = useState('30');
   const [maskDigits, setMaskDigits] = useState('4');
 
+  const [currentPassword, setCurrentPassword] = useState('');
+  const [newPassword, setNewPassword] = useState('');
+  const [confirmNewPassword, setConfirmNewPassword] = useState('');
+  const [changingPwd, setChangingPwd] = useState(false);
+
   const handleSave = (e: React.FormEvent) => {
     e.preventDefault();
     showToast('Settings saved for this demo session (not permanently persisted).', 'info');
+  };
+
+  const handleChangePassword = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (newPassword !== confirmNewPassword) {
+      showToast('New passwords do not match.', 'error');
+      return;
+    }
+    setChangingPwd(true);
+    try {
+      const res = await authService.changePassword({
+        currentPassword,
+        newPassword,
+        confirmPassword: confirmNewPassword,
+      });
+      showToast(res.message);
+      setCurrentPassword('');
+      setNewPassword('');
+      setConfirmNewPassword('');
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to change password.', 'error');
+    } finally {
+      setChangingPwd(false);
+    }
   };
 
   return (
@@ -50,6 +80,49 @@ export function SettingsPage() {
           <button type="submit" className="ft-btn-primary">
             <Save className="h-4 w-4" />
             Save Preferences
+          </button>
+        </div>
+      </form>
+
+      <form onSubmit={handleChangePassword} className="ft-card p-5 space-y-4">
+        <div className="flex items-center gap-2 pb-2 border-b border-slate-100">
+          <KeyRound className="h-4 w-4 text-brand-600" />
+          <h2 className="text-sm font-semibold text-slate-900">Change My Password</h2>
+        </div>
+        <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+          <FormField label="Current Password" required>
+            <input
+              type="password"
+              value={currentPassword}
+              onChange={(e) => setCurrentPassword(e.target.value)}
+              className="ft-input"
+              required
+            />
+          </FormField>
+          <FormField label="New Password" required>
+            <input
+              type="password"
+              value={newPassword}
+              onChange={(e) => setNewPassword(e.target.value)}
+              placeholder="Min 8 chars, upper, lower & number"
+              className="ft-input"
+              required
+            />
+          </FormField>
+          <FormField label="Confirm New Password" required>
+            <input
+              type="password"
+              value={confirmNewPassword}
+              onChange={(e) => setConfirmNewPassword(e.target.value)}
+              className="ft-input"
+              required
+            />
+          </FormField>
+        </div>
+        <div className="flex justify-end pt-1">
+          <button type="submit" disabled={changingPwd} className="ft-btn-primary">
+            <KeyRound className="h-4 w-4" />
+            {changingPwd ? 'Updating...' : 'Update Password'}
           </button>
         </div>
       </form>

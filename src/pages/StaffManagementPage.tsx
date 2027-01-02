@@ -1,6 +1,6 @@
 import { useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { Plus, Power, ShieldCheck } from 'lucide-react';
+import { KeyRound, Plus, Power, ShieldCheck } from 'lucide-react';
 import { fintrackService } from '../services/fintrackService';
 import type { StaffMember, StaffRole } from '../types';
 import { PageHeader } from '../components/PageHeader';
@@ -8,6 +8,7 @@ import { StatusBadge } from '../components/StatusBadge';
 import { Modal } from '../components/Modal';
 import { FormField } from '../components/FormControls';
 import { LoadingState } from '../components/EmptyState';
+import { useAuth } from '../hooks/useAuth';
 import { useToast } from '../hooks/useToast';
 import { formatDateTime } from '../utils/formatters';
 
@@ -24,8 +25,12 @@ const PERMISSION_MATRIX: { module: string; roles: Record<StaffRole, string> }[] 
 ];
 
 export function StaffManagementPage() {
+  const { staff: currentActor } = useAuth();
   const qc = useQueryClient();
   const { showToast } = useToast();
+
+  const isAdmin = currentActor?.role === 'Super Admin' || currentActor?.role === 'Admin';
+  const isSuperAdmin = currentActor?.role === 'Super Admin';
 
   const [addOpen, setAddOpen] = useState(false);
   const [fullName, setFullName] = useState('');
@@ -34,6 +39,7 @@ export function StaffManagementPage() {
   const [mobile, setMobile] = useState('');
   const [role, setRole] = useState<StaffRole>('Staff');
   const [dept, setDept] = useState('Customer Desk');
+  const [password, setPassword] = useState('');
 
   const staffQ = useQuery({
     queryKey: ['staff-list'],
@@ -50,6 +56,7 @@ export function StaffManagementPage() {
         mobileNumber: mobile,
         role,
         department: dept,
+        password,
       });
       await qc.invalidateQueries({ queryKey: ['staff-list'] });
       showToast(`Added staff member ${fullName}.`);
@@ -58,25 +65,47 @@ export function StaffManagementPage() {
       setEmail('');
       setUsername('');
       setMobile('');
+      setPassword('');
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Unable to add staff member.', 'error');
     }
   };
 
   const handleToggleStatus = async (m: StaffMember) => {
-    const next = m.status === 'Active' ? 'Inactive' : 'Active';
-    await fintrackService.updateStaffStatus(m.id, next);
-    await qc.invalidateQueries({ queryKey: ['staff-list'] });
-    showToast(`${m.fullName} marked as ${next}.`);
+    try {
+      const next = m.status === 'Active' ? 'Inactive' : 'Active';
+      await fintrackService.updateStaffStatus(m.id, next);
+      await qc.invalidateQueries({ queryKey: ['staff-list'] });
+      showToast(`${m.fullName} marked as ${next}.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update staff status.', 'error');
+    }
   };
 
   const handleRoleChange = async (m: StaffMember, nextRole: StaffRole) => {
-    await fintrackService.updateStaffRole(m.id, nextRole);
-    await qc.invalidateQueries({ queryKey: ['staff-list'] });
-    showToast(`Updated role for ${m.fullName} to ${nextRole}.`);
+    try {
+      await fintrackService.updateStaffRole(m.id, nextRole);
+      await qc.invalidateQueries({ queryKey: ['staff-list'] });
+      showToast(`Updated role for ${m.fullName} to ${nextRole}.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to update staff role.', 'error');
+    }
+  };
+
+  const handleInitiateReset = async (m: StaffMember) => {
+    try {
+      await fintrackService.initiatePasswordReset(m.id);
+      await qc.invalidateQueries({ queryKey: ['password-reset-requests'] });
+      showToast(`Password reset request initiated for ${m.username}. Approve it in the Admin Dashboard.`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Unable to initiate password reset.', 'error');
+    }
   };
 
   const staffList = staffQ.data ?? [];
+  const pendingCount = staffList.filter((s) => s.approvalStatus === 'PENDING_APPROVAL' || s.status === 'Pending Approval').length;
+  const approvedCount = staffList.filter((s) => s.approvalStatus === 'ACTIVE' || s.status === 'Active').length;
+  const rejectedCount = staffList.filter((s) => s.approvalStatus === 'REJECTED' || s.status === 'Rejected').length;
 
   return (
     <div className="space-y-6">
@@ -85,12 +114,29 @@ export function StaffManagementPage() {
         description="Manage internal staff accounts, role assignments, and module access permissions."
         breadcrumbs={[{ label: 'Dashboard', to: '/' }, { label: 'Staff Management' }]}
         actions={
-          <button type="button" onClick={() => setAddOpen(true)} className="ft-btn-primary">
-            <Plus className="h-4 w-4" />
-            Add Staff Member
-          </button>
+          isSuperAdmin ? (
+            <button type="button" onClick={() => setAddOpen(true)} className="ft-btn-primary">
+              <Plus className="h-4 w-4" />
+              Add Staff Member
+            </button>
+          ) : undefined
         }
       />
+
+      <div className="grid grid-cols-1 sm:grid-cols-3 gap-4">
+        <div className="ft-card p-4">
+          <div className="text-xs font-medium text-slate-500">Pending Requests</div>
+          <div className="mt-1 text-2xl font-bold text-amber-600 tabular-nums">{pendingCount}</div>
+        </div>
+        <div className="ft-card p-4">
+          <div className="text-xs font-medium text-slate-500">Approved Staff</div>
+          <div className="mt-1 text-2xl font-bold text-emerald-600 tabular-nums">{approvedCount}</div>
+        </div>
+        <div className="ft-card p-4">
+          <div className="text-xs font-medium text-slate-500">Rejected Requests</div>
+          <div className="mt-1 text-2xl font-bold text-red-600 tabular-nums">{rejectedCount}</div>
+        </div>
+      </div>
 
       <div className="ft-card overflow-hidden">
         {staffQ.isLoading ? (
@@ -123,8 +169,9 @@ export function StaffManagementPage() {
                     <td className="ft-td">
                       <select
                         value={m.role}
+                        disabled={!isAdmin || m.approvalStatus === 'PENDING_APPROVAL' || m.approvalStatus === 'REJECTED'}
                         onChange={(e) => handleRoleChange(m, e.target.value as StaffRole)}
-                        className="rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-brand-500 focus:outline-none"
+                        className="rounded border border-slate-200 bg-white px-2 py-1 text-xs font-medium text-slate-800 focus:border-brand-500 focus:outline-none disabled:opacity-50"
                       >
                         {ROLES.map((r) => (
                           <option key={r} value={r}>{r}</option>
@@ -134,14 +181,28 @@ export function StaffManagementPage() {
                     <td className="ft-td"><StatusBadge status={m.status} /></td>
                     <td className="ft-td text-xs text-slate-500">{m.lastLoginAt ? formatDateTime(m.lastLoginAt) : 'Never'}</td>
                     <td className="ft-td text-right">
-                      <button
-                        type="button"
-                        onClick={() => handleToggleStatus(m)}
-                        className="ft-btn-ghost p-1.5"
-                        title={m.status === 'Active' ? 'Deactivate Staff' : 'Activate Staff'}
-                      >
-                        <Power className="h-4 w-4" />
-                      </button>
+                      <div className="inline-flex items-center gap-1">
+                        {isAdmin && m.status === 'Active' && (
+                          <button
+                            type="button"
+                            onClick={() => handleInitiateReset(m)}
+                            className="ft-btn-ghost p-1.5 text-brand-600 hover:text-brand-700"
+                            title="Initiate Password Reset"
+                          >
+                            <KeyRound className="h-4 w-4" />
+                          </button>
+                        )}
+                        {isAdmin && (m.status === 'Active' || m.status === 'Inactive') && (
+                          <button
+                            type="button"
+                            onClick={() => handleToggleStatus(m)}
+                            className="ft-btn-ghost p-1.5"
+                            title={m.status === 'Active' ? 'Deactivate Staff' : 'Activate Staff'}
+                          >
+                            <Power className="h-4 w-4" />
+                          </button>
+                        )}
+                      </div>
                     </td>
                   </tr>
                 ))}
@@ -212,6 +273,9 @@ export function StaffManagementPage() {
               <input value={dept} onChange={(e) => setDept(e.target.value)} className="ft-input" required />
             </FormField>
           </div>
+          <FormField label="Initial Password" required>
+            <input type="password" value={password} onChange={(e) => setPassword(e.target.value)} minLength={8} placeholder="Min 8 characters" className="ft-input" required />
+          </FormField>
           <div className="flex justify-end gap-2 pt-2">
             <button type="button" onClick={() => setAddOpen(false)} className="ft-btn-secondary">Cancel</button>
             <button type="submit" className="ft-btn-primary">Add Staff</button>

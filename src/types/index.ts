@@ -3,7 +3,8 @@
 
 export type StaffRole = 'Super Admin' | 'Admin' | 'Staff' | 'Accounts Staff' | 'Auditor';
 
-export type StaffStatus = 'Active' | 'Inactive';
+export type StaffStatus = 'Active' | 'Inactive' | 'Pending Approval' | 'Rejected';
+export type StaffApprovalStatus = 'PENDING_APPROVAL' | 'ACTIVE' | 'REJECTED' | 'INACTIVE';
 
 export interface StaffMember {
   id: string;
@@ -15,7 +16,31 @@ export interface StaffMember {
   role: StaffRole;
   department: string;
   status: StaffStatus;
+  approvalStatus?: StaffApprovalStatus;
+  approvedBy?: string;
+  approvedAt?: string;
+  rejectedBy?: string;
+  rejectedAt?: string;
+  rejectionReason?: string;
   lastLoginAt: string;
+  createdAt: string;
+}
+
+export type PasswordResetStatus = 'PENDING_APPROVAL' | 'APPROVED' | 'REJECTED' | 'COMPLETED' | 'EXPIRED';
+
+export interface PasswordResetRequest {
+  id: string;
+  staffId: string;
+  staffCode: string;
+  staffName: string;
+  username: string;
+  email: string;
+  requestStatus: PasswordResetStatus;
+  requestedByAdminId?: string;
+  reviewedBy?: string;
+  reviewedByName?: string;
+  reviewedAt?: string;
+  rejectionReason?: string;
   createdAt: string;
 }
 

@@ -23,22 +23,30 @@ const DOT_CLASSES: Record<Variant, string> = {
 export function mapStatusVariant(status: string): Variant {
   switch (status) {
     case 'Active':
+    case 'ACTIVE':
+    case 'APPROVED':
+    case 'COMPLETED':
     case 'Verified':
     case 'Paid':
       return 'success';
     case 'Pending':
+    case 'Pending Approval':
+    case 'PENDING_APPROVAL':
     case 'Partially Paid':
     case 'Recorded':
       return 'warning';
     case 'Rejected':
+    case 'REJECTED':
     case 'Overdue':
     case 'Blocked':
     case 'Disputed':
     case 'Suspended':
       return 'danger';
     case 'Expired':
+    case 'EXPIRED':
     case 'Cancelled':
     case 'Inactive':
+    case 'INACTIVE':
     case 'Closed':
     case 'Not Submitted':
     case 'Waived':

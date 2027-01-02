@@ -13,6 +13,7 @@ import { duesRoutes } from './routes/dues.js';
 import { documentRoutes } from './routes/documents.js';
 import { reportRoutes } from './routes/reports.js';
 import { auditLogRoutes, staffRoutes } from './routes/staffAndAudit.js';
+import { passwordResetRoutes } from './routes/passwordResets.js';
 
 export const app = new Hono().basePath('/api');
 
@@ -78,6 +79,7 @@ app.route('/dues', duesRoutes);
 app.route('/', documentRoutes);
 app.route('/reports', reportRoutes);
 app.route('/staff', staffRoutes);
+app.route('/password-resets', passwordResetRoutes);
 app.route('/audit-logs', auditLogRoutes);
 
 app.onError(handleError);

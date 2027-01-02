@@ -30,6 +30,7 @@ import { PageHeader } from '../components/PageHeader';
 import { StatCard } from '../components/StatCard';
 import { StatusBadge } from '../components/StatusBadge';
 import { LoadingState } from '../components/EmptyState';
+import { AdminApprovalsPanel } from '../components/AdminApprovalsPanel';
 import {
   formatCompactCurrency,
   formatCurrency,
@@ -392,6 +393,8 @@ export function DashboardPage() {
           </div>
         </div>
       </div>
+      {/* Admin Staff Registration & Password Reset Approvals */}
+      <AdminApprovalsPanel />
     </div>
   );
 }
